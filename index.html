@@ -10,7 +10,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="The Wedding of Marlina & Ramli">
   <meta property="og:description" content="Rabu, 13 Januari 2027 • Buttu Ela / Limboro">
-  <meta property="og:image" content="https://drive.google.com/thumbnail?id=1STZDPquRuVlcwj_DESAmuBWCQ1tTaJgW&sz=w1000">
+  <meta property="og:image" content="https://fir-alt.github.io/marlina-ramli/cover.jpg">
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -304,7 +304,7 @@
       <div class="frame-card">
         <h2 class="section-title font-script">Kirim Ucapan</h2>
         <p class="section-subtitle">Konfirmasi kehadiran & doa terbaik untuk kami</p>
-        <form id="rsvpForm" class="rsvp-form" onsubmit="kirimRSVP(event)">
+        <form id="rsvpForm" class="rsvp-form">
           <div class="form-group">
             <label for="nama">Nama Lengkap</label>
             <input type="text" id="nama" class="form-control" required placeholder="Masukkan nama Anda">
@@ -366,10 +366,8 @@
 
   <footer><p>© 2027 Marlina & Ramli</p></footer>
 
+  <!-- SCRIPT UMUM (NAMA TAMU, MUSIK, COUNTDOWN, LIGHTBOX, TOAST) -->
   <script>
-    // ====== GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT KAMU (berakhiran /exec) ======
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwGnFYiHnFYw5WsSmI1SEGOWUSbj8b1WSx6veJdpmBAkUB0Bu_0Ur1tSoBPUktkar63MA/exec";
-
     // Ambil nama tamu dari URL ?to=Nama+Tamu
     const params = new URLSearchParams(window.location.search);
     const namaTamu = params.get('to') || 'Tamu Undangan';
@@ -434,74 +432,109 @@
       toast.classList.add('show');
       setTimeout(() => toast.classList.remove('show'), 2500);
     }
+  </script>
+
+  <!-- SCRIPT FIREBASE FIRESTORE (RSVP & BUKU UCAPAN REAL-TIME) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAYQm9XGO4X48O3Nt4jX20RGUgt0P9X9uc",
+      authDomain: "undangan-marlina-ramli.firebaseapp.com",
+      projectId: "undangan-marlina-ramli",
+      storageBucket: "undangan-marlina-ramli.firebasestorage.app",
+      messagingSenderId: "83891674415",
+      appId: "1:83891674415:web:c30d5f32eb14a95a51d5da"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const ucapanRef = collection(db, "ucapan");
 
     function escapeHtml(text) {
       if (!text) return '';
-      return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+      return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
     }
 
-    // Kirim RSVP ke Google Sheets
-    function kirimRSVP(e) {
-      e.preventDefault();
-      const btn = document.getElementById('btnSubmit');
-      btn.disabled = true;
-      btn.innerText = 'Mengirim...';
-
-      const payload = {
-        nama: document.getElementById('nama').value.trim(),
-        kehadiran: document.getElementById('kehadiran').value,
-        jumlah: document.getElementById('jumlah').value,
-        ucapan: document.getElementById('ucapan').value.trim()
-      };
-
-      fetch(SCRIPT_URL, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      })
-      .then(res => res.json())
-      .then(res => {
-        btn.disabled = false;
-        btn.innerText = 'Kirim Ucapan';
-        showToast(res.message || 'Ucapan berhasil dikirim!');
-        if (res.success) {
-          document.getElementById('rsvpForm').reset();
-          muatUcapan();
-        }
-      })
-      .catch(() => {
-        btn.disabled = false;
-        btn.innerText = 'Kirim Ucapan';
-        showToast("Gagal mengirim data. Coba lagi.");
+    function formatWaktu(timestamp) {
+      if (!timestamp) return "Baru saja";
+      const date = timestamp.toDate();
+      return date.toLocaleString("id-ID", {
+        day: "numeric", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit"
       });
     }
 
-    // Ambil Ucapan dari Google Sheets
-    function muatUcapan() {
-      fetch(SCRIPT_URL + '?action=getUcapan')
-        .then(res => res.json())
-        .then(list => {
-          const container = document.getElementById('wishesContainer');
-          if (!list || list.length === 0) {
-            container.innerHTML = '<p style="text-align:center;font-size:0.85rem;color:#888;">Belum ada ucapan. Jadilah yang pertama!</p>';
-            return;
-          }
-          container.innerHTML = list.map(item => `
-            <div class="wish-item">
-              <div class="wish-header">
-                <span class="wish-name">${escapeHtml(item.nama)}</span>
-                <span class="wish-badge">${escapeHtml(item.kehadiran)}</span>
-              </div>
-              <p class="wish-text">${escapeHtml(item.ucapan)}</p>
-              <div class="wish-time">${escapeHtml(item.waktu)}</div>
-            </div>
-          `).join('');
-        })
-        .catch(() => {
-          document.getElementById('wishesContainer').innerHTML = '<p style="text-align:center;font-size:0.85rem;color:#888;">Ucapan belum dapat dimuat.</p>';
-        });
-    }
+    // Tampilkan daftar ucapan secara real-time
+    const container = document.getElementById("wishesContainer");
+    const q = query(ucapanRef, orderBy("waktu", "desc"));
 
-    window.onload = muatUcapan;
+    onSnapshot(q, (snapshot) => {
+      if (snapshot.empty) {
+        container.innerHTML = '<p style="text-align:center;font-size:0.85rem;color:#888;">Belum ada ucapan. Jadilah yang pertama!</p>';
+        return;
+      }
+      let html = "";
+      snapshot.forEach((doc) => {
+        const item = doc.data();
+        html += `
+          <div class="wish-item">
+            <div class="wish-header">
+              <span class="wish-name">${escapeHtml(item.nama)}</span>
+              <span class="wish-badge">${escapeHtml(item.kehadiran)}</span>
+            </div>
+            <p class="wish-text">${escapeHtml(item.ucapan)}</p>
+            <div class="wish-time">${formatWaktu(item.waktu)}</div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+    }, (error) => {
+      console.error("Error memuat ucapan:", error);
+      container.innerHTML = '<p style="text-align:center;font-size:0.85rem;color:#888;">Ucapan belum dapat dimuat. Pastikan Rules Firestore sudah di-Publish.</p>';
+    });
+
+    // Kirim RSVP & Ucapan ke Firebase
+    const form = document.getElementById("rsvpForm");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnSubmit");
+      const nama = document.getElementById("nama").value.trim();
+      const kehadiran = document.getElementById("kehadiran").value;
+      const jumlah = document.getElementById("jumlah").value;
+      const ucapan = document.getElementById("ucapan").value.trim();
+
+      if (!nama || !ucapan) return;
+
+      btn.disabled = true;
+      btn.innerText = "Mengirim...";
+
+      try {
+        await addDoc(ucapanRef, {
+          nama,
+          kehadiran,
+          jumlah,
+          ucapan,
+          waktu: serverTimestamp()
+        });
+        form.reset();
+        showToast("Terima kasih atas ucapan & doa restunya!");
+      } catch (err) {
+        console.error("Gagal mengirim:", err);
+        showToast("Gagal mengirim data. Pastikan Rules Firestore sudah di-Publish.");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Kirim Ucapan";
+      }
+    });
   </script>
 </body>
 </html>
